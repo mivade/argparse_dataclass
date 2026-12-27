@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2.1.0] - Unreleased
 
+### Added
+
++ Support for mutually exclusive groups via the `mutually_exclusive_group` field metadata
+
 ### Changed
 
 + Updated project structure to use `pyproject.toml`

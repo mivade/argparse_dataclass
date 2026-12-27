@@ -22,7 +22,7 @@ are not yet implemented.
 - [✓] Default values
 - [✓] Arguments with a finite set of choices
 - [⊘] Subcommands
-- [⊘] Mutually exclusive groups
+- [✓] Mutually exclusive groups
 
 Examples
 --------
@@ -199,6 +199,25 @@ Configuring a field with the Optional generic type:
     Options(name='John', id=None)
     >>> print(parser.parse_args(["--name", "John", "--id", "1234"]))
     Options(name='John', id=1234)
+
+Making options mutually exclusive:
+
+.. code-block:: pycon
+
+    >>> from dataclasses import dataclass, field
+    >>> from argparse_dataclass import ArgumentParser
+    >>> @dataclass
+    ... class Options:
+    ...     verbose: bool = field(default=False, metadata=dict(mutually_exclusive_group="output"))
+    ...     quiet: bool = field(default=False, metadata=dict(mutually_exclusive_group="output"))
+    ...
+    >>> parser = ArgumentParser(Options)
+    >>> print(parser.parse_args(["--quiet"]))
+    Options(verbose=False, quiet=True)
+
+Pass a dictionary such as ``dict(name="output", required=True)`` to require
+that one of the options is given. Fields can also set ``group`` to place the
+mutually exclusive group inside an argument group.
 
 Contributors
 ------------
@@ -383,10 +402,12 @@ def _add_dataclass_options(
                         "'metadata'."
                     )
 
+        container = parser
         if "group" in field.metadata:
-            _handle_argument_group(parser, field, args, kwargs)
-        else:
-            parser.add_argument(*args, **kwargs)
+            container = _get_argument_group(parser, field)
+        if "mutually_exclusive_group" in field.metadata:
+            container = _get_mutually_exclusive_group(parser, container, field)
+        container.add_argument(*args, **kwargs)
 
 
 def _get_kwargs(namespace: argparse.Namespace) -> dict[str, Any]:
@@ -420,10 +441,8 @@ def _handle_bool_type(field: Field, args: list, kwargs: dict):
         kwargs["required"] = True
 
 
-def _handle_argument_group(
-    parser: argparse.ArgumentParser, field: Field, args: list, kwargs: dict
-) -> None:
-    """Handles adding the argument to an argument group."""
+def _get_argument_group(parser: argparse.ArgumentParser, field: Field):
+    """Returns the argument group the field belongs to, creating it if needed."""
     groups = {x.title: x for x in parser._action_groups}
     group = field.metadata.get("group")
     if isinstance(group, str):
@@ -441,7 +460,34 @@ def _handle_argument_group(
     group = groups.get(title)
     if title is None or group is None:
         group = parser.add_argument_group(title, description)
-    group.add_argument(*args, **kwargs)
+    return group
+
+
+def _get_mutually_exclusive_group(
+    parser: argparse.ArgumentParser, container, field: Field
+):
+    """Returns the mutually exclusive group the field belongs to, creating it
+    in ``container`` if needed.
+    """
+    group = field.metadata.get("mutually_exclusive_group")
+    if isinstance(group, str):
+        name = group
+        required = False
+    elif isinstance(group, dict):
+        name = group.get("name")
+        required = group.get("required", False)
+    else:
+        raise TypeError("'mutually_exclusive_group' must be a group name or dictionary")
+    if name is None:
+        raise ValueError("A mutually exclusive group needs a name")
+    # argparse does not keep track of group names, so remember them on the
+    # parser to let several fields share a group.
+    groups = parser.__dict__.setdefault("_dataclass_mutually_exclusive_groups", {})
+    if name not in groups:
+        groups[name] = container.add_mutually_exclusive_group(required=required)
+    elif required:
+        groups[name].required = True
+    return groups[name]
 
 
 def _get_arg_name(field: Field):
