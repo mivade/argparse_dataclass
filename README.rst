@@ -21,7 +21,7 @@ are not yet implemented.
 - [✓] Default values
 - [✓] Arguments with a finite set of choices
 - [⊘] Subcommands
-- [⊘] Mutually exclusive groups
+- [✓] Mutually exclusive groups
 
 Examples
 --------
@@ -217,6 +217,25 @@ Creating argument groups by group title:
     using a sequence
 
     --baz BAZ
+
+Making options mutually exclusive:
+
+.. code-block:: pycon
+
+    >>> from dataclasses import dataclass, field
+    >>> from argparse_dataclass import ArgumentParser
+    >>> @dataclass
+    ... class Options:
+    ...     verbose: bool = field(default=False, metadata=dict(mutually_exclusive_group="output"))
+    ...     quiet: bool = field(default=False, metadata=dict(mutually_exclusive_group="output"))
+    ...
+    >>> parser = ArgumentParser(Options)
+    >>> print(parser.parse_args(["--quiet"]))
+    Options(verbose=False, quiet=True)
+
+Pass a dictionary such as ``dict(name="output", required=True)`` to require
+that one of the options is given. Fields can also set ``group`` to place the
+mutually exclusive group inside an argument group.
 
 Contributors
 ------------
